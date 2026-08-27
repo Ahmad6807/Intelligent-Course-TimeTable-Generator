@@ -4,7 +4,7 @@ A Python-based desktop application designed to generate clash-free weekly course
 
 ## Features
 
-*   **Interactive Input**: Add courses and define their preferred time slots and rooms.
+*   **Interactive Input**: Add courses and define their preferred time slots and room according to preference.
 *   **Intelligent Overlap Detection**: Automatically detect scheduling clashes using Constraint Satisfaction constraints.
 *   **Clash Resolution**: Interactive dialog suggestions to resolve overlaps with alternative time slots.
 *   **Advanced Optimization**: Finds the optimal, clash-free schedule taking multiple variables into account.

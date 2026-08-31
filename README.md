@@ -20,7 +20,7 @@ This project extensively applies theoretical AI concepts to solve complex real-w
 *   **Minimax with Alpha-Beta Pruning**: Used to assess scenarios and recommend the best alternative time slots when conflicts occur.
 *   **Local Search (Hill Climbing & Simulated Annealing)**: Refines schedules iteratively and escapes local optima to find an optimal timetable.
 *   **Informed Search (A* & Greedy Best-First)**: Heuristic initialization for faster routing to valid schedule states.
-*   **Uninformed Search (BFS & DFS)**: Reliable fallback solvers ensuring complete exploration of the state-space.
+*   **Uninformed Search (BFS and DFS)**: Reliable fallback solvers ensuring complete exploration of the state-space.
 *   **Local Beam Search**: Maintains $k$ states to explore multiple advantageous schedule branches concurrently.
 
 ## Project Structure

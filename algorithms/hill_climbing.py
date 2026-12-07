@@ -4,36 +4,75 @@ from models.course import Course
 from models.time_slot import TimeSlot
 from algorithms.informed_search import heuristic
 
-def hill_climbing(courses: List[Course], initial_assignment: Dict[str, TimeSlot], max_iterations: int = 1000) -> Dict[str, TimeSlot]:
+
+def _completed(courses: List[Course], assignment: Dict[str, TimeSlot]) -> Dict[str, TimeSlot]:
+    """Return a copy of the assignment with every placeable course filled in."""
+    completed = dict(assignment)
+    for course in courses:
+        if course.name not in completed and course.possible_slots:
+            completed[course.name] = random.choice(course.possible_slots)
+    return completed
+
+
+def hill_climbing(courses: List[Course], initial_assignment: Dict[str, TimeSlot],
+                  max_iterations: int = 1000, stagnation_limit: int = 200) -> Dict[str, TimeSlot]:
     """
     Hill Climbing local search optimization.
-    Takes an assignment, tries to improve it until plateuing or timeout.
+
+    Walks to the best neighbouring assignment, accepting equal-cost moves so
+    plateaus can be crossed, and keeps improving until the heuristic reaches
+    zero (no clashes and every course on its preferred slot) or the search
+    stagnates. Returns the best assignment seen.
     """
-    current_assignment = initial_assignment.copy()
-    current_h = heuristic(current_assignment, courses)
-    
+    schedulable = [c for c in courses if c.possible_slots]
+    current = _completed(schedulable, initial_assignment)
+    if not schedulable:
+        return current
+
+    current_h = heuristic(current, courses)
+    best = current.copy()
+    best_h = current_h
+    stagnation = 0
+
     for _ in range(max_iterations):
-        if current_h < 1000: # 0 clashes
+        if current_h == 0: # fully optimal: no clashes, no slot penalty
             break
-            
-        neighbor = current_assignment.copy()
-        if not courses:
-            break
-            
-        # Select random course and change its time slot
-        c_idx = random.randint(0, len(courses) - 1)
-        course = courses[c_idx]
-        
-        if len(course.possible_slots) > 1:
-            current_slot = neighbor[course.name]
-            other_slots = [s for s in course.possible_slots if s != current_slot]
-            if other_slots:
-                neighbor[course.name] = random.choice(other_slots)
-        
-        neighbor_h = heuristic(neighbor, courses)
-        
-        if neighbor_h <= current_h:
-            current_assignment = neighbor
-            current_h = neighbor_h
-            
-    return current_assignment
+
+        best_neighbor = None
+        best_neighbor_h = current_h
+
+        for course in schedulable:
+            for alternative in course.possible_slots:
+                if alternative == current.get(course.name):
+                    continue
+                neighbor = current.copy()
+                neighbor[course.name] = alternative
+                neighbor_h = heuristic(neighbor, courses)
+
+                if neighbor_h < best_neighbor_h:
+                    best_neighbor = neighbor
+                    best_neighbor_h = neighbor_h
+                elif neighbor_h == best_neighbor_h and best_neighbor is not None:
+                    # Keep equal-cost options so the move choice stays varied.
+                    best_neighbor = random.choice([best_neighbor, neighbor])
+
+        if best_neighbor is None:
+            # No better or equal neighbour: the search has stalled.
+            stagnation += 1
+            if stagnation >= stagnation_limit:
+                break
+            continue
+
+        current = best_neighbor
+        current_h = best_neighbor_h
+
+        if current_h < best_h:
+            best = current.copy()
+            best_h = current_h
+            stagnation = 0
+        else:
+            stagnation += 1
+            if stagnation >= stagnation_limit:
+                break
+
+    return best

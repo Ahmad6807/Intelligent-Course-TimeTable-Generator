@@ -1,11 +1,12 @@
 from typing import Dict, List, Optional
 from models.course import Course
 from models.time_slot import TimeSlot
+from models.csp import is_valid_assignment
 from algorithms.genetic_algorithm import run_ga
 from algorithms.hill_climbing import hill_climbing
 from algorithms.simulated_annealing import simulated_annealing
-from algorithms.uninformed_search import solve_bfs
-from algorithms.informed_search import heuristic
+from algorithms.informed_search import heuristic, solve_greedy_best_first
+from algorithms.uninformed_search import solve_bfs, solve_dfs
 from utils.constants import (
     GA_POPULATION_SIZE,
     GA_GENERATIONS,
@@ -14,50 +15,75 @@ from utils.constants import (
     SA_COOLING_RATE
 )
 
+CLASH_COST = 1000 # heuristic() returns at least this much for any clash
+
+
 def optimize_schedule(courses: List[Course]) -> Optional[Dict[str, TimeSlot]]:
     """
     Main orchestrator for finding the optimal timetable for a list of courses.
     1. Genetic Algorithm as main optimizer.
     2. Refinement with Hill Climbing.
     3. Further refinement with Simulated Annealing.
-    4. Fallback to BFS if GA + refinement fails to find a clash-free schedule.
+    4. Fallback searches (greedy best-first, BFS, DFS) if the refined result
+       still clashes.
+
+    Returns the cheapest clash-free assignment found (a heuristic of 0 means no
+    clashes and every course on its preferred slot), or None when no clash-free
+    schedule exists.
     """
+    courses = list(courses)
     if not courses:
         return {}
 
+    if not any(course.possible_slots for course in courses):
+        return None
+
+    best: Optional[Dict[str, TimeSlot]] = None
+    best_cost: Optional[int] = None
+
+    def consider(candidate: Optional[Dict[str, TimeSlot]]) -> bool:
+        """Track the cheapest clash-free candidate; report whether it is optimal."""
+        nonlocal best, best_cost
+        if not candidate or not is_valid_assignment(candidate):
+            return False
+        cost = heuristic(candidate, courses)
+        if best_cost is None or cost < best_cost:
+            best = candidate
+            best_cost = cost
+        return cost == 0
+
     # 1. Run Genetic Algorithm
-    best_assignment = run_ga(
+    ga_result = run_ga(
         courses,
         pop_size=GA_POPULATION_SIZE,
         generations=GA_GENERATIONS
     )
-    
-    # 2. Refinement with Hill Climbing
-    if best_assignment:
-        best_assignment = hill_climbing(
+    if consider(ga_result):
+        return best
+
+    if ga_result:
+        # 2. Refinement with Hill Climbing
+        hill_result = hill_climbing(
             courses,
-            best_assignment,
+            ga_result,
             max_iterations=HC_MAX_ITERATIONS
         )
+        if consider(hill_result):
+            return best
 
-    # 3. Further refinement with Simulated Annealing
-    if best_assignment:
-        best_assignment = simulated_annealing(
+        # 3. Further refinement with Simulated Annealing
+        annealed_result = simulated_annealing(
             courses,
-            best_assignment,
+            hill_result,
             initial_temp=SA_INITIAL_TEMP,
             cooling_rate=SA_COOLING_RATE
         )
+        if consider(annealed_result):
+            return best
 
-    # Check if the result is clash-free
-    if best_assignment:
-        cost = heuristic(best_assignment, courses)
-        if cost < 1000: # No clashes
-            return best_assignment
+    # 4. Fallbacks in increasing cost, each bounded so the GUI cannot hang
+    for solver in (solve_greedy_best_first, solve_bfs, solve_dfs):
+        if consider(solver(courses)):
+            return best
 
-    # 4. Fallback to BFS Search if GA & Local Search failed to find ANY valid assignment
-    fallback_assignment = solve_bfs(courses)
-    if fallback_assignment:
-        return fallback_assignment
-
-    return None
+    return best

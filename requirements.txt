@@ -1,0 +1,13 @@
+# The application runs on the Python standard library only: there is nothing to
+# install with pip to use it.
+#
+# The one dependency is Tkinter, which ships with the official Python installer
+# on Windows and macOS but is a separate system package on Linux.
+#
+#   Debian/Ubuntu:  sudo apt install python3-tk
+#   Fedora/RHEL:    sudo dnf install python3-tkinter
+#   Arch:           sudo pacman -S tk
+#
+# The optional test runner uses pytest:
+#
+#   python -m pip install pytest

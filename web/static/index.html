@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Build a clash-free weekly course timetable with genetic algorithms and heuristic search." />
+  <title>Intelligent Course Timetable Generator</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Cpath d='M9 11h14M9 16h14M9 21h14' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <rect x="3" y="4" width="18" height="17" rx="3" />
+          <path d="M3 9h18M8 2v4M16 2v4M7.5 13h2M11 13h2M14.5 13h2M7.5 17h2M11 17h2" />
+        </svg>
+      </span>
+      <div class="brand-text">
+        <h1>Intelligent Course Timetable Generator</h1>
+        <p>Clash-free weekly schedules from genetic algorithms and heuristic search.</p>
+      </div>
+    </div>
+    <div class="topbar-meta">
+      <span class="badge" id="solver-badge">Solvers ready</span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="panel" aria-label="Courses">
+      <div class="panel-head">
+        <h2>Courses <span class="count" id="course-count">0</span></h2>
+        <div class="panel-actions">
+          <button type="button" class="ghost-btn" id="load-samples">Sample week</button>
+          <button type="button" class="ghost-btn danger" id="clear-courses">Clear</button>
+        </div>
+      </div>
+
+      <form id="course-form" class="course-form" novalidate>
+        <div class="field-row">
+          <label class="field">
+            <span>Code</span>
+            <input name="code" type="text" placeholder="CS101" maxlength="20" autocomplete="off" required />
+          </label>
+          <label class="field">
+            <span>Room</span>
+            <input name="room" type="text" placeholder="Room 204" maxlength="40" autocomplete="off" required />
+          </label>
+        </div>
+        <label class="field">
+          <span>Course name</span>
+          <input name="name" type="text" placeholder="Introduction to Programming" maxlength="80" autocomplete="off" required />
+        </label>
+        <label class="field">
+          <span>Teacher</span>
+          <input name="teacher" type="text" placeholder="Dr. Ayesha Khan" maxlength="80" autocomplete="off" required />
+        </label>
+        <div class="field-row">
+          <label class="field">
+            <span>Day</span>
+            <select name="day" required>
+              <option>Monday</option>
+              <option>Tuesday</option>
+              <option>Wednesday</option>
+              <option>Thursday</option>
+              <option>Friday</option>
+              <option>Saturday</option>
+              <option>Sunday</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Start time</span>
+            <input name="time" type="time" value="09:00" min="08:00" max="20:00" required />
+          </label>
+        </div>
+        <label class="field">
+          <span>Duration</span>
+          <select name="duration" required>
+            <option value="30">30 minutes</option>
+            <option value="45">45 minutes</option>
+            <option value="60">1 hour</option>
+            <option value="90" selected>1 hour 30 minutes</option>
+            <option value="120">2 hours</option>
+            <option value="150">2 hours 30 minutes</option>
+            <option value="180">3 hours</option>
+            <option value="240">4 hours</option>
+          </select>
+        </label>
+        <p class="form-error" id="form-error" role="alert" hidden></p>
+        <button type="submit" class="primary-btn" id="add-course">Add course</button>
+      </form>
+
+      <ul class="course-list" id="course-list" aria-live="polite"></ul>
+      <p class="list-empty" id="list-empty" hidden>No courses yet. Add one above or load the sample week.</p>
+    </aside>
+
+    <section class="content">
+      <div class="card controls">
+        <div class="control-main">
+          <label class="field algorithm-field">
+            <span>Algorithm</span>
+            <select id="algorithm-select"></select>
+          </label>
+          <p class="algorithm-hint" id="algorithm-hint"></p>
+        </div>
+        <div class="control-actions">
+          <button type="button" class="primary-btn" id="generate">Generate timetable</button>
+          <button type="button" class="secondary-btn" id="download" disabled>Download CSV</button>
+        </div>
+      </div>
+
+      <div class="stats" id="stats" aria-live="polite">
+        <div class="stat"><span class="stat-value" id="stat-placed">0</span><span class="stat-label">Classes placed</span></div>
+        <div class="stat"><span class="stat-value" id="stat-clashes">0</span><span class="stat-label">Clashes</span></div>
+        <div class="stat"><span class="stat-value" id="stat-left">0</span><span class="stat-label">Left out</span></div>
+        <div class="stat"><span class="stat-value" id="stat-days">0</span><span class="stat-label">Days used</span></div>
+      </div>
+
+      <div class="card timetable-card">
+        <div class="card-head">
+          <h2>Weekly timetable</h2>
+          <span class="meta" id="generated-at">Not generated yet</span>
+        </div>
+        <div class="timetable-scroll">
+          <div class="timetable" id="timetable">
+            <p class="empty-state">Add your courses, choose an algorithm and press <strong>Generate timetable</strong>.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="card issues" id="issues" hidden>
+        <div class="card-head">
+          <h2>Left out of the schedule</h2>
+          <span class="meta" id="issues-count"></span>
+        </div>
+        <ul id="issues-list" class="issue-list"></ul>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

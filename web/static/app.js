@@ -116,7 +116,7 @@ function renderCourses() {
     meta.append(
       chip,
       document.createTextNode(
-        ` ${course.time}-${formatTime(timeToMinutes(course.time) + course.duration)} · ${course.teacher} · ${course.room}`
+        ` ${course.time}–${formatTime(timeToMinutes(course.time) + course.duration)} · ${course.teacher} · ${course.room}`
       )
     );
 

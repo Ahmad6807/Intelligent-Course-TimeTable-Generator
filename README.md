@@ -67,9 +67,17 @@ detect conflicts, propose alternative time slots and export the final schedule.
 │   ├── constants.py
 │   ├── file_utils.py
 │   └── time_utils.py
-├── main.py                # Application entry point
+├── web/                   # Browser version (FastAPI API + single-page UI)
+│   ├── app.py             # JSON API and static file serving
+│   ├── service.py         # Per-day scheduling with the existing solvers
+│   ├── store.py           # In-memory courses and sample week
+│   ├── static/            # index.html, styles.css, app.js (no build step)
+│   ├── test_api.py        # API tests
+│   └── run.py             # "python -m web.run"
+├── main.py                # Desktop application entry point
 ├── requirements.txt
-├── test_algorithms.py     # Test suite
+├── requirements-web.txt   # Optional web version dependencies
+├── test_algorithms.py     # Desktop and solver test suite
 └── README.md
 ```
 
@@ -115,6 +123,51 @@ If the window does not appear, see *Troubleshooting* below.
     A day that has not been finalized yet is not included; the app tells you
     when there is nothing to export.
 
+## Web Version
+
+The same solvers are available in the browser. A small FastAPI server keeps the
+course list in memory, schedules one day at a time with the unchanged code from
+`algorithms/` and `optimization/`, and serves a single-page UI from
+`web/static/` (plain HTML, CSS and JavaScript, no build step and no npm).
+
+Install the optional web dependencies and start the server:
+
+```bash
+python -m pip install -r requirements-web.txt
+python -m web.run                # http://127.0.0.1:8000
+# or: python -m uvicorn web.app:app --reload --port 8000
+```
+
+Open <http://127.0.0.1:8000>. The sample week is preloaded: add or remove
+courses (code, name, teacher, room, day, start time, duration), pick an
+algorithm, press **Generate timetable**, review the weekly grid, any classes
+left out and why, then use **Download CSV** to export the schedule.
+
+JSON API:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/courses` | List the stored courses. |
+| `POST` | `/api/courses` | Add a course (`code`, `name`, `teacher`, `room`, `day`, `time`, `duration`). |
+| `DELETE` | `/api/courses/{id}` | Remove one course. |
+| `DELETE` | `/api/courses` | Remove every course. |
+| `POST` | `/api/courses/samples` | Restore the sample week. |
+| `GET` | `/api/algorithms` | List the available algorithms. |
+| `POST` | `/api/generate` | Generate the week for `{"algorithm": "auto"}` (or `genetic`, `hill-climbing`, `simulated-annealing`, `greedy`, `astar`, `bfs`, `dfs`, `beam`) and return the schedule, stats, clashes and unscheduled courses. |
+| `GET` | `/api/result` | Return the most recently generated result. |
+| `GET` | `/api/export.csv` | Download the generated timetable as CSV. |
+
+Each course is scheduled on its day at the requested start time when possible;
+the server also offers nearby spread-out start times so a solver can move a
+class out of a clash. Times must fit between 08:00 and 20:00.
+
+The web server is a Python process, so deploy it to any Python host (Render,
+Railway, Fly.io, a VPS) with:
+
+```bash
+uvicorn web.app:app --host 0.0.0.0 --port $PORT
+```
+
 ## Tests
 
 The suite runs with or without pytest:
@@ -127,7 +180,9 @@ python test_algorithms.py                # no dependencies needed
 It covers time parsing, slot overlap rules, clash detection, every solver, the
 optimiser pipeline, the genetic algorithm's handling of courses without slots,
 CSV export (including the empty case) and a GUI import smoke test. The GUI tests
-skip automatically when Tkinter or a display is unavailable.
+skip automatically when Tkinter or a display is unavailable. The web API tests
+in `web/test_api.py` are collected by the same command and need
+`requirements-web.txt`.
 
 ## Troubleshooting
 

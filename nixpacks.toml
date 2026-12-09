@@ -1,0 +1,8 @@
+# Build settings for the web version (used by Railway / Nixpacks).
+# The desktop app needs no packages, so the repo's requirements.txt installs
+# nothing. The web server needs FastAPI and uvicorn, so install those here.
+[phases.install]
+cmds = ["python -m pip install -r requirements-web.txt"]
+
+[start]
+cmd = "uvicorn web.app:app --host 0.0.0.0 --port $PORT"

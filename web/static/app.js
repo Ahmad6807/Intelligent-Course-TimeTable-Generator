@@ -8,13 +8,16 @@ const GRID_END = 20 * 60;
 const PX_PER_MIN = 1.15;
 
 const PALETTE = [
-  { bg: "#eef2ff", border: "#c7d2fe", accent: "#4338ca" },
-  { bg: "#ecfeff", border: "#a5f3fc", accent: "#0e7490" },
-  { bg: "#fefce8", border: "#fde68a", accent: "#a16207" },
-  { bg: "#fdf2f8", border: "#fbcfe8", accent: "#be185d" },
-  { bg: "#f0fdf4", border: "#bbf7d0", accent: "#15803d" },
-  { bg: "#fff7ed", border: "#fed7aa", accent: "#c2410c" },
+  { bg: "#dbeafe", border: "#93c5fd", accent: "#1d4ed8" },
+  { bg: "#cffafe", border: "#67e8f9", accent: "#0e7490" },
+  { bg: "#fef3c7", border: "#fcd34d", accent: "#a16207" },
+  { bg: "#fce7f3", border: "#f9a8d4", accent: "#be185d" },
+  { bg: "#dcfce7", border: "#86efac", accent: "#15803d" },
+  { bg: "#ffedd5", border: "#fdba74", accent: "#c2410c" },
+  { bg: "#ede9fe", border: "#c4b5fd", accent: "#6d28d9" },
 ];
+
+const FIELDS = ["code", "name", "teacher", "room", "time"];
 
 const state = {
   courses: [],
@@ -67,14 +70,86 @@ async function api(path, options = {}) {
   if (!response.ok) {
     let message = body && body.detail;
     if (Array.isArray(message)) {
-      message = message.map((item) => {
+      const error = new Error("Please check the values you entered.");
+      error.fields = {};
+      for (const item of message) {
         const field = Array.isArray(item.loc) ? item.loc[item.loc.length - 1] : "";
-        return field ? `${field}: ${item.msg}` : item.msg;
-      }).join(" ");
+        if (field && FIELDS.includes(field)) {
+          error.fields[field] = item.msg;
+        } else {
+          error.fields.form = item.msg;
+        }
+      }
+      throw error;
     }
     throw new Error(message || `Request failed (${response.status})`);
   }
   return body;
+}
+
+/* ---------------- Form validation ---------------- */
+
+function fieldErrorEl(name) {
+  return document.querySelector(`[data-error-for="${name}"]`);
+}
+
+function setFieldError(name, message) {
+  const el = fieldErrorEl(name);
+  const input = $("course-form").elements[name];
+  if (!el || !input) return;
+  if (message) {
+    el.textContent = message;
+    el.hidden = false;
+    input.setAttribute("aria-invalid", "true");
+  } else {
+    el.textContent = "";
+    el.hidden = true;
+    input.removeAttribute("aria-invalid");
+  }
+}
+
+function clearFieldErrors() {
+  for (const name of FIELDS) setFieldError(name, "");
+  showFormError("");
+}
+
+const LABELS = {
+  code: "Course code",
+  name: "Course name",
+  teacher: "Teacher",
+  room: "Room",
+  time: "Start time",
+};
+
+function validateCourse(data) {
+  const errors = {};
+  for (const name of ["code", "name", "teacher", "room"]) {
+    if (!String(data[name] || "").trim()) {
+      errors[name] = `${LABELS[name]} is required.`;
+    }
+  }
+  if (!data.time) {
+    errors.time = "Start time is required.";
+  } else {
+    const minutes = timeToMinutes(data.time);
+    if (Number.isNaN(minutes) || minutes < 8 * 60 || minutes >= 20 * 60) {
+      errors.time = "Use a start time between 08:00 and 20:00.";
+    } else if (minutes + Number(data.duration) > 20 * 60) {
+      errors.time = "This class would end after 20:00. Choose an earlier start or a shorter duration.";
+    }
+  }
+  return errors;
+}
+
+function showFormError(message) {
+  const el = $("form-error");
+  if (!message) {
+    el.hidden = true;
+    el.textContent = "";
+    return;
+  }
+  el.textContent = message;
+  el.hidden = false;
 }
 
 /* ---------------- Course list ---------------- */
@@ -145,29 +220,22 @@ async function removeCourse(course) {
   }
 }
 
-/* ---------------- Form ---------------- */
-
-function showFormError(message) {
-  const el = $("form-error");
-  if (!message) {
-    el.hidden = true;
-    el.textContent = "";
-    return;
-  }
-  el.textContent = message;
-  el.hidden = false;
-}
+/* ---------------- Add course ---------------- */
 
 async function addCourse(event) {
   event.preventDefault();
-  showFormError("");
+  clearFieldErrors();
 
   const form = $("course-form");
   const data = Object.fromEntries(new FormData(form).entries());
   data.duration = Number(data.duration);
 
-  if (!data.code.trim() || !data.name.trim() || !data.teacher.trim() || !data.room.trim()) {
-    showFormError("Please fill in the code, course name, teacher and room.");
+  const errors = validateCourse(data);
+  const names = Object.keys(errors);
+  if (names.length) {
+    for (const name of names) setFieldError(name, errors[name]);
+    const first = form.elements[names[0]];
+    if (first) first.focus();
     return;
   }
 
@@ -188,7 +256,16 @@ async function addCourse(event) {
     form.elements.room.value = "";
     form.elements.code.focus();
   } catch (error) {
-    showFormError(error.message);
+    if (error.fields) {
+      for (const [name, message] of Object.entries(error.fields)) {
+        if (name === "form") showFormError(message);
+        else setFieldError(name, message);
+      }
+      const first = FIELDS.find((name) => error.fields[name]);
+      if (first) form.elements[first].focus();
+    } else {
+      showFormError(error.message);
+    }
   } finally {
     button.disabled = false;
     button.textContent = "Add course";
@@ -202,8 +279,9 @@ function resetResult(message) {
   $("download").disabled = true;
   $("generated-at").textContent = "Not generated yet";
   updateStats(null);
+  $("scroll-hint").hidden = true;
   $("issues").hidden = true;
-  const container = $("timetable");
+  const container = $("timetable-grid");
   container.replaceChildren();
   const note = document.createElement("p");
   note.className = "empty-state";
@@ -222,8 +300,13 @@ function updateStats(result) {
   clashStat.classList.toggle("has-clashes", Boolean(stats && stats.clash_count));
 }
 
+function updateScrollHint() {
+  const scroller = document.querySelector(".timetable-scroll");
+  $("scroll-hint").hidden = scroller.scrollWidth <= scroller.clientWidth + 4;
+}
+
 function renderTimetable(result) {
-  const container = $("timetable");
+  const container = $("timetable-grid");
   const schedule = result ? result.schedule : [];
   container.replaceChildren();
 
@@ -320,6 +403,7 @@ function renderTimetable(result) {
   }
 
   container.append(head, body);
+  requestAnimationFrame(updateScrollHint);
 }
 
 function renderIssues(result) {
@@ -376,8 +460,9 @@ async function generate() {
   state.busy = true;
   const button = $("generate");
   button.disabled = true;
-  button.textContent = "Generating…";
-  $("solver-badge").textContent = "Solving…";
+  button.classList.add("is-loading");
+  button.setAttribute("aria-busy", "true");
+  button.querySelector(".btn-label").textContent = "Generating…";
 
   try {
     const result = await api("/api/generate", {
@@ -396,8 +481,9 @@ async function generate() {
   } finally {
     state.busy = false;
     button.disabled = false;
-    button.textContent = "Generate timetable";
-    $("solver-badge").textContent = "Solvers ready";
+    button.classList.remove("is-loading");
+    button.removeAttribute("aria-busy");
+    button.querySelector(".btn-label").textContent = "Generate timetable";
   }
 }
 
@@ -457,6 +543,17 @@ function downloadCsv() {
   window.location.href = "/api/export.csv";
 }
 
+/* ---------------- Page chrome ---------------- */
+
+function initChrome() {
+  const header = document.querySelector(".site-header");
+  const onScroll = () => {
+    header.classList.toggle("is-scrolled", window.scrollY > 8);
+  };
+  onScroll();
+  window.addEventListener("scroll", onScroll, { passive: true });
+}
+
 /* ---------------- Boot ---------------- */
 
 async function init() {
@@ -466,6 +563,11 @@ async function init() {
   $("load-samples").addEventListener("click", loadSamples);
   $("clear-courses").addEventListener("click", clearCourses);
   $("algorithm-select").addEventListener("change", updateHint);
+  $("course-form").addEventListener("input", (event) => {
+    if (event.target.name) setFieldError(event.target.name, "");
+  });
+  window.addEventListener("resize", updateScrollHint);
+  initChrome();
 
   try {
     const [courses, algorithms] = await Promise.all([
